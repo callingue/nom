@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_28_110907) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_28_110908) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -90,6 +90,21 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_110907) do
     t.index ["modifier_group_id"], name: "index_modifier_options_on_modifier_group_id"
   end
 
+  create_table "order_items", force: :cascade do |t|
+    t.bigint "order_id", null: false
+    t.bigint "dish_id"
+    t.integer "quantity", default: 1, null: false
+    t.string "dish_name_snapshot", null: false
+    t.string "portion_name_snapshot"
+    t.jsonb "modifiers_snapshot", default: [], null: false
+    t.jsonb "nutrition_snapshot", default: {}, null: false
+    t.string "comment"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["dish_id"], name: "index_order_items_on_dish_id"
+    t.index ["order_id"], name: "index_order_items_on_order_id"
+  end
+
   create_table "orders", force: :cascade do |t|
     t.bigint "family_id", null: false
     t.bigint "customer_id", null: false
@@ -133,6 +148,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_110907) do
   add_foreign_key "family_members", "users"
   add_foreign_key "modifier_groups", "families"
   add_foreign_key "modifier_options", "modifier_groups"
+  add_foreign_key "order_items", "dishes", on_delete: :nullify
+  add_foreign_key "order_items", "orders"
   add_foreign_key "orders", "families"
   add_foreign_key "orders", "users", column: "chef_id"
   add_foreign_key "orders", "users", column: "customer_id"
