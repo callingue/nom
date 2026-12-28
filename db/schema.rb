@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_28_110902) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_28_110903) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -58,6 +58,17 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_110902) do
     t.index ["user_id"], name: "index_family_members_on_user_id"
   end
 
+  create_table "portions", force: :cascade do |t|
+    t.bigint "dish_id", null: false
+    t.string "name", null: false
+    t.decimal "multiplier", precision: 4, scale: 2, default: "1.0", null: false
+    t.boolean "is_default", default: false, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["dish_id"], name: "index_portions_on_default_dish", unique: true, where: "is_default"
+    t.index ["dish_id"], name: "index_portions_on_dish_id"
+  end
+
   create_table "users", force: :cascade do |t|
     t.bigint "telegram_id", null: false
     t.string "first_name", null: false
@@ -72,4 +83,5 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_110902) do
   add_foreign_key "dishes", "categories"
   add_foreign_key "family_members", "families"
   add_foreign_key "family_members", "users"
+  add_foreign_key "portions", "dishes"
 end
