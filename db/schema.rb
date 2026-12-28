@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_28_110904) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_28_110905) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -21,6 +21,14 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_110904) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["family_id"], name: "index_categories_on_family_id"
+  end
+
+  create_table "dish_modifier_groups", force: :cascade do |t|
+    t.bigint "dish_id", null: false
+    t.bigint "modifier_group_id", null: false
+    t.integer "sort_order", default: 0, null: false
+    t.index ["dish_id", "modifier_group_id"], name: "idx_dish_mod_groups_unique", unique: true
+    t.index ["modifier_group_id"], name: "index_dish_modifier_groups_on_modifier_group_id"
   end
 
   create_table "dishes", force: :cascade do |t|
@@ -91,6 +99,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_110904) do
   end
 
   add_foreign_key "categories", "families"
+  add_foreign_key "dish_modifier_groups", "dishes"
+  add_foreign_key "dish_modifier_groups", "modifier_groups"
   add_foreign_key "dishes", "categories"
   add_foreign_key "family_members", "families"
   add_foreign_key "family_members", "users"
