@@ -10,9 +10,18 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_28_110323) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_28_110901) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
+
+  create_table "categories", force: :cascade do |t|
+    t.bigint "family_id", null: false
+    t.string "name", null: false
+    t.integer "sort_order", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["family_id"], name: "index_categories_on_family_id"
+  end
 
   create_table "families", force: :cascade do |t|
     t.string "name", null: false
@@ -42,6 +51,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_110323) do
     t.index ["telegram_id"], name: "index_users_on_telegram_id", unique: true
   end
 
+  add_foreign_key "categories", "families"
   add_foreign_key "family_members", "families"
   add_foreign_key "family_members", "users"
 end
