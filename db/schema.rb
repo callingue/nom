@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_28_110901) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_28_110902) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -21,6 +21,23 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_110901) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["family_id"], name: "index_categories_on_family_id"
+  end
+
+  create_table "dishes", force: :cascade do |t|
+    t.bigint "category_id", null: false
+    t.string "name", null: false
+    t.text "description"
+    t.text "ingredients_list", default: [], array: true
+    t.string "photo_url"
+    t.boolean "is_available", default: true, null: false
+    t.integer "weight_grams"
+    t.integer "kcal"
+    t.decimal "protein", precision: 5, scale: 1
+    t.decimal "fat", precision: 5, scale: 1
+    t.decimal "carbs", precision: 5, scale: 1
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["category_id"], name: "index_dishes_on_category_id"
   end
 
   create_table "families", force: :cascade do |t|
@@ -52,6 +69,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_110901) do
   end
 
   add_foreign_key "categories", "families"
+  add_foreign_key "dishes", "categories"
   add_foreign_key "family_members", "families"
   add_foreign_key "family_members", "users"
 end
