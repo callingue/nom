@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_28_110905) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_28_110906) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -77,6 +77,19 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_110905) do
     t.index ["family_id"], name: "index_modifier_groups_on_family_id"
   end
 
+  create_table "modifier_options", force: :cascade do |t|
+    t.bigint "modifier_group_id", null: false
+    t.string "name", null: false
+    t.integer "weight_delta_grams", default: 0, null: false
+    t.integer "kcal_delta", default: 0, null: false
+    t.decimal "protein_delta", precision: 5, scale: 1, default: "0.0", null: false
+    t.decimal "fat_delta", precision: 5, scale: 1, default: "0.0", null: false
+    t.decimal "carbs_delta", precision: 5, scale: 1, default: "0.0", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["modifier_group_id"], name: "index_modifier_options_on_modifier_group_id"
+  end
+
   create_table "portions", force: :cascade do |t|
     t.bigint "dish_id", null: false
     t.string "name", null: false
@@ -105,5 +118,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_110905) do
   add_foreign_key "family_members", "families"
   add_foreign_key "family_members", "users"
   add_foreign_key "modifier_groups", "families"
+  add_foreign_key "modifier_options", "modifier_groups"
   add_foreign_key "portions", "dishes"
 end
