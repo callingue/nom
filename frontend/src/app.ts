@@ -1,7 +1,11 @@
 import { Api, ApiError } from "./api.js";
+import { addCartLine, initialSelection, MAX_QUANTITY, readCart, writeCart } from "./cart.js";
+import type { CartLine, DishSelection } from "./cart.js";
+import { dishView } from "./dish.js";
 import { detectLanguage, setLanguage, translator } from "./i18n.js";
 import { menuResults, menuView as renderMenu } from "./menu.js";
-import type { Family, Language, Menu, User } from "./types.js";
+import { validSelection } from "./nutrition.js";
+import type { Dish, Family, Language, Menu, User } from "./types.js";
 import { escapeHtml as h, icon, readStorage, safePhoto, writeStorage } from "./ui.js";
 
 const root = document.querySelector<HTMLElement>("#app")!;
@@ -13,7 +17,7 @@ let t = translator(language);
 let user: User | undefined;
 let families: Family[] = [];
 let family: Family | undefined;
-let screen: "menu" | "profile" = "menu";
+let screen: "menu" | "profile" | "dish" = "menu";
 let phase: "loading" | "outside" | "error" | "ready" = "loading";
 let notice = "";
 let formBusy = false;
@@ -23,6 +27,9 @@ let menuError = false;
 let menuRequest = 0;
 let category: number | null = null;
 let query = "";
+let activeDish: Dish | undefined;
+let draft: DishSelection | undefined;
+let cart: CartLine[] = [];
 
 function chooseLanguage(next: Language) {
   language = next;
@@ -45,6 +52,10 @@ function avatar() {
 }
 
 function header() {
+  if (screen === "dish") return `<header class="topbar topbar--detail">
+    <button class="icon-button" data-action="menu" aria-label="${t("back")}">${icon("back")}</button>
+    <button class="wordmark" data-action="menu" aria-label="NOM">nom</button>
+  </header>`;
   return `<header class="topbar">
     <button class="wordmark" data-action="menu" aria-label="NOM">nom</button>
     <button class="kitchen" data-action="profile" aria-label="${t("chooseFamily")}">
@@ -121,14 +132,20 @@ function render() {
   root.innerHTML = `<div class="shell">${header()}
     <main class="content" id="main">
       ${notice ? `<p class="notice" role="status">${h(notice)}</p>` : ""}
-      ${screen === "profile" ? profileView() : menuView()}
-    </main>${bottomNav()}</div>`;
+      ${screen === "profile" ? profileView() : screen === "dish" && activeDish && draft
+        ? dishView(activeDish, draft, t, language) : menuView()}
+    </main>${screen === "dish" ? "" : bottomNav()}</div>`;
+  if (screen === "dish") telegram?.BackButton?.show();
+  else telegram?.BackButton?.hide();
 }
 
 async function selectFamily(selected?: Family) {
   family = selected;
   category = null;
   query = "";
+  activeDish = undefined;
+  draft = undefined;
+  cart = selected && user ? readCart(user.id, selected.id) : [];
   if (selected && user) writeStorage(`nom.family.${user.id}`, String(selected.id));
   await loadMenu();
 }
@@ -196,11 +213,42 @@ root.addEventListener("input", (event) => {
   root.querySelector("#menu-results")!.innerHTML = menuResults(menu, category, query, t);
 });
 
+root.addEventListener("change", (event) => {
+  const input = event.target as HTMLInputElement;
+  if (!activeDish || !draft || screen !== "dish") return;
+  if (input.dataset.portion) draft.portionId = Number(input.dataset.portion);
+  else if (input.dataset.group && input.dataset.option) {
+    const group = activeDish.modifier_groups.find((entry) => entry.id === Number(input.dataset.group));
+    if (!group) return;
+    const optionId = Number(input.dataset.option);
+    if (group.is_multiple) {
+      draft.optionIds = draft.optionIds.filter((id) => id !== optionId);
+      if (input.checked) draft.optionIds.push(optionId);
+    } else {
+      draft.optionIds = draft.optionIds.filter((id) => !group.options.some((option) => option.id === id));
+      if (input.dataset.option !== "none") draft.optionIds.push(optionId);
+    }
+  } else return;
+  const focused = input.id;
+  render();
+  document.getElementById(focused)?.focus({ preventScroll: true });
+});
+
 root.addEventListener("click", async (event) => {
-  const target = (event.target as Element).closest<HTMLElement>("[data-action],[data-language],[data-family],[data-category]");
+  const target = (event.target as Element).closest<HTMLElement>("[data-action],[data-language],[data-family],[data-category],[data-dish]");
   if (!target) return;
   const nextLanguage = target.dataset.language;
   if (nextLanguage === "ru" || nextLanguage === "en") { chooseLanguage(nextLanguage); return; }
+  if (target.dataset.dish) {
+    activeDish = menu?.categories.flatMap((entry) => entry.dishes).find((dish) => dish.id === Number(target.dataset.dish));
+    if (!activeDish) return;
+    draft = initialSelection(activeDish);
+    screen = "dish";
+    notice = "";
+    render();
+    window.scrollTo(0, 0);
+    return;
+  }
   if (target.dataset.category) {
     category = target.dataset.category === "all" ? null : Number(target.dataset.category);
     const results = root.querySelector("#menu-results");
@@ -222,6 +270,24 @@ root.addEventListener("click", async (event) => {
   switch (target.dataset.action) {
     case "retry": await boot(); break;
     case "retry-menu": void loadMenu(); break;
+    case "dish-minus":
+    case "dish-plus":
+      if (draft) {
+        draft.quantity = Math.max(1, Math.min(MAX_QUANTITY, draft.quantity + (target.dataset.action === "dish-plus" ? 1 : -1)));
+        render();
+        root.querySelector<HTMLElement>(`[data-action="${target.dataset.action}"]`)?.focus({ preventScroll: true });
+      }
+      break;
+    case "add-dish":
+      if (activeDish && draft && family && user && validSelection(activeDish, draft.portionId, draft.optionIds)) {
+        addCartLine(cart, activeDish, draft);
+        writeCart(user.id, family.id, cart);
+        notice = t("addedToCart");
+        screen = "menu";
+        render();
+        window.scrollTo(0, 0);
+      }
+      break;
     case "profile":
     case "menu":
       screen = target.dataset.action;
@@ -285,4 +351,11 @@ telegram?.ready();
 telegram?.expand();
 telegram?.setHeaderColor?.("#FAF7F2");
 telegram?.setBackgroundColor?.("#FAF7F2");
+telegram?.BackButton?.onClick(() => {
+  if (screen === "dish") {
+    screen = "menu";
+    render();
+    window.scrollTo(0, 0);
+  }
+});
 void boot();

@@ -15,6 +15,10 @@ const en = {
   findDish: "Find a dish", all: "All", heroMenu: "What’s cooking?",
   emptyMenu: "The menu is empty for now.", noDishes: "No dishes found.",
   kcal: "kcal", gram: "g", loadingMenu: "Loading menu…",
+  nutrition: "Nutrition", protein: "Protein", fat: "Fat", carbs: "Carbs", portion: "Portion",
+  required: "Required", none: "None", noOptions: "No options available.", selectOptions: "Choose the required options.",
+  quantity: "Quantity", increase: "Increase quantity", decrease: "Decrease quantity",
+  addToCart: "Add to order", addedToCart: "Added to your order.",
 };
 
 const ru: Record<keyof typeof en, string> = {
@@ -31,6 +35,10 @@ const ru: Record<keyof typeof en, string> = {
   findDish: "Найти блюдо", all: "Все", heroMenu: "Что готовим?",
   emptyMenu: "В меню пока нет блюд.", noDishes: "Блюда не найдены.",
   kcal: "ккал", gram: "г", loadingMenu: "Загружаем меню…",
+  nutrition: "КБЖУ", protein: "Белки", fat: "Жиры", carbs: "Углеводы", portion: "Порция",
+  required: "Обязательно", none: "Без добавки", noOptions: "Нет доступных добавок.", selectOptions: "Выберите обязательные добавки.",
+  quantity: "Количество", increase: "Увеличить количество", decrease: "Уменьшить количество",
+  addToCart: "Добавить в заказ", addedToCart: "Добавлено в заказ.",
 };
 
 export function detectLanguage(preferred?: string): Language {

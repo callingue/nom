@@ -19,10 +19,11 @@ export function menuResults(menu: Menu, category: number | null, query: string, 
   if (!dishes.length) {
     return `<p class="empty-state">${t(menu.categories.some((entry) => entry.dishes.length) ? "noDishes" : "emptyMenu")}</p>`;
   }
-  return `<div class="dish-grid">${dishes.map((dish) => `<article class="dish-card">
+  return `<div class="dish-grid">${dishes.map((dish) => `<button class="dish-card" data-dish="${dish.id}">
     ${dishPhoto(dish)}<div class="dish-card__caption"><h2>${h(dish.name)}</h2>
     ${dishMeta(dish, t) ? `<p>${dishMeta(dish, t)}</p>` : ""}</div>
-  </article>`).join("")}</div>`;
+    <span class="dish-card__plus">${icon("plus")}</span>
+  </button>`).join("")}</div>`;
 }
 
 export function menuView(menu: Menu, category: number | null, query: string, t: Translator) {
