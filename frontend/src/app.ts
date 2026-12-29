@@ -1,6 +1,7 @@
 import { Api, ApiError } from "./api.js";
 import { detectLanguage, setLanguage, translator } from "./i18n.js";
-import type { Family, Language, User } from "./types.js";
+import { menuResults, menuView as renderMenu } from "./menu.js";
+import type { Family, Language, Menu, User } from "./types.js";
 import { escapeHtml as h, icon, readStorage, safePhoto, writeStorage } from "./ui.js";
 
 const root = document.querySelector<HTMLElement>("#app")!;
@@ -16,6 +17,12 @@ let screen: "menu" | "profile" = "menu";
 let phase: "loading" | "outside" | "error" | "ready" = "loading";
 let notice = "";
 let formBusy = false;
+let menu: Menu | undefined;
+let menuLoading = false;
+let menuError = false;
+let menuRequest = 0;
+let category: number | null = null;
+let query = "";
 
 function chooseLanguage(next: Language) {
   language = next;
@@ -90,10 +97,12 @@ function profileView() {
 }
 
 function menuView() {
-  return family
-    ? `<section class="panel"><h1>${h(family.name)}</h1></section>`
-    : `<section class="page-stack"><div class="welcome"><span class="wordmark">nom</span><h1>${t("welcome")}</h1>
-      <p>${t("welcomeText")}</p></div>${familyForms()}</section>`;
+  if (!family) return `<section class="page-stack"><div class="welcome"><span class="wordmark">nom</span><h1>${t("welcome")}</h1>
+    <p>${t("welcomeText")}</p></div>${familyForms()}</section>`;
+  if (menuLoading) return `<p class="empty-state" role="status">${t("loadingMenu")}</p>`;
+  if (menuError || !menu) return `<div class="empty-state"><p>${t("networkError")}</p>
+    <button class="secondary" data-action="retry-menu">${t("retry")}</button></div>`;
+  return renderMenu(menu, category, query, t);
 }
 
 function render() {
@@ -116,9 +125,33 @@ function render() {
     </main>${bottomNav()}</div>`;
 }
 
-function selectFamily(selected?: Family) {
+async function selectFamily(selected?: Family) {
   family = selected;
+  category = null;
+  query = "";
   if (selected && user) writeStorage(`nom.family.${user.id}`, String(selected.id));
+  await loadMenu();
+}
+
+async function loadMenu() {
+  const request = ++menuRequest;
+  const selected = family;
+  menu = undefined;
+  menuError = false;
+  menuLoading = Boolean(selected);
+  if (!selected) return;
+  if (phase === "ready") render();
+  try {
+    const result = await api.menu(selected.id);
+    if (request === menuRequest) menu = result;
+  } catch {
+    if (request === menuRequest) menuError = true;
+  } finally {
+    if (request === menuRequest) {
+      menuLoading = false;
+      if (phase === "ready") render();
+    }
+  }
 }
 
 function showError(error: unknown, invitation = false) {
@@ -146,7 +179,7 @@ async function boot() {
     }
     families = (await api.families()).families;
     const savedId = readStorage(`nom.family.${user.id}`);
-    selectFamily(families.find((entry) => entry.id === joined?.id) ??
+    await selectFamily(families.find((entry) => entry.id === joined?.id) ??
       families.find((entry) => String(entry.id) === savedId) ?? families[0]);
     phase = "ready";
   } catch (error) {
@@ -156,21 +189,39 @@ async function boot() {
   render();
 }
 
+root.addEventListener("input", (event) => {
+  const input = event.target as HTMLInputElement;
+  if (input.id !== "dish-search" || !menu) return;
+  query = input.value;
+  root.querySelector("#menu-results")!.innerHTML = menuResults(menu, category, query, t);
+});
+
 root.addEventListener("click", async (event) => {
-  const target = (event.target as Element).closest<HTMLElement>("[data-action],[data-language],[data-family]");
+  const target = (event.target as Element).closest<HTMLElement>("[data-action],[data-language],[data-family],[data-category]");
   if (!target) return;
   const nextLanguage = target.dataset.language;
   if (nextLanguage === "ru" || nextLanguage === "en") { chooseLanguage(nextLanguage); return; }
+  if (target.dataset.category) {
+    category = target.dataset.category === "all" ? null : Number(target.dataset.category);
+    const results = root.querySelector("#menu-results");
+    if (menu && results) {
+      root.querySelectorAll<HTMLElement>("[data-category]").forEach((button) => {
+        button.setAttribute("aria-pressed", String(button === target));
+      });
+      results.innerHTML = menuResults(menu, category, query, t);
+    }
+    return;
+  }
   if (target.dataset.family) {
-    selectFamily(families.find((entry) => entry.id === Number(target.dataset.family)));
     screen = "menu";
     notice = "";
-    render();
+    void selectFamily(families.find((entry) => entry.id === Number(target.dataset.family)));
     window.scrollTo(0, 0);
     return;
   }
   switch (target.dataset.action) {
     case "retry": await boot(); break;
+    case "retry-menu": void loadMenu(); break;
     case "profile":
     case "menu":
       screen = target.dataset.action;
@@ -209,10 +260,9 @@ root.addEventListener("submit", async (event) => {
       : await api.joinFamily(String(data.get("code")).trim());
     families = [...families.filter((entry) => entry.id !== result.family.id), result.family]
       .sort((left, right) => left.id - right.id);
-    selectFamily(result.family);
     screen = formName === "create-family" ? "profile" : "menu";
     notice = "";
-    render();
+    void selectFamily(result.family);
   } catch (error) {
     showError(error, formName === "join-family");
     root.querySelector(".notice")?.remove();
