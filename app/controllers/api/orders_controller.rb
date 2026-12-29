@@ -27,5 +27,25 @@ module Api
     rescue Orders::Create::InvalidOrder => error
       render json: { error: { code: error.code, item_index: error.item_index }.compact }, status: :unprocessable_content
     end
+
+    def update_status
+      path = request.path_parameters
+      order = Orders::ChangeStatus.new(
+        family_id: path.fetch(:family_id),
+        order_id: path.fetch(:order_id),
+        actor: current_user,
+        status: request.request_parameters["status"]
+      ).call
+
+      render json: { order: OrderSerializer.new(order).as_json }
+    rescue Orders::ChangeStatus::NotFound
+      head :not_found
+    rescue Orders::ChangeStatus::Forbidden
+      render json: { error: { code: "forbidden" } }, status: :forbidden
+    rescue Orders::ChangeStatus::InvalidStatus
+      render json: { error: { code: "invalid_status" } }, status: :unprocessable_content
+    rescue Orders::ChangeStatus::Conflict
+      render json: { error: { code: "invalid_status_transition" } }, status: :conflict
+    end
   end
 end

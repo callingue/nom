@@ -11,6 +11,8 @@ Rails.application.routes.draw do
     get "families/:family_id/menu", to: "menus#show", as: :family_menu, constraints: { family_id: /\d+/ }
     get "families/:family_id/orders", to: "orders#index", as: :family_orders, constraints: { family_id: /\d+/ }
     post "families/:family_id/orders", to: "orders#create", constraints: { family_id: /\d+/ }
+    patch "families/:family_id/orders/:order_id/status", to: "orders#update_status", as: :family_order_status,
+      constraints: { family_id: /\d+/, order_id: /\d+/ }
   end
 
   # Defines the root path route ("/")
