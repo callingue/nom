@@ -38,6 +38,13 @@ module Orders
         )
 
         @items.each_with_index { |attributes, index| create_item!(order, attributes, index) }
+
+        ActiveRecord.after_all_transactions_commit do
+          order.family.family_members.chef.pluck(:user_id).each do |chef_id|
+            NotifyChefJob.perform_later(order.id, chef_id)
+          end
+        end
+
         order
       end
     end

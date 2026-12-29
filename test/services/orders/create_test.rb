@@ -2,6 +2,8 @@ require "test_helper"
 
 module Orders
   class CreateTest < ActiveSupport::TestCase
+    include ActiveJob::TestHelper
+
     self.fixture_table_names = []
 
     setup do
@@ -58,8 +60,45 @@ module Orders
     end
 
     test "rolls back both the order and saved positions when the second item fails" do
-      assert_no_difference [ "Order.count", "OrderItem.count" ] do
-        assert_invalid :invalid_quantity, items: [ item, item(quantity: 0) ], index: 1
+      add_staff(@family, :chef, 4_000_000_032)
+
+      assert_no_enqueued_jobs only: NotifyChefJob do
+        assert_no_difference [ "Order.count", "OrderItem.count" ] do
+          assert_invalid :invalid_quantity, items: [ item, item(quantity: 0) ], index: 1
+        end
+      end
+    end
+
+    test "enqueues a notification for each chef of the family only after the outer transaction commits" do
+      chefs = [ add_staff(@family, :chef, 4_000_000_032), add_staff(@family, :chef, 4_000_000_033) ]
+      add_staff(@family, :admin, 4_000_000_034)
+      other_family = Family.create!(name: "Другая семья", invite_code: "create-order-notification-other")
+      add_staff(other_family, :chef, 4_000_000_035)
+      order = nil
+
+      assert_enqueued_jobs 2, only: NotifyChefJob do
+        Order.transaction do
+          assert_no_enqueued_jobs only: NotifyChefJob do
+            order = create_order
+          end
+        end
+      end
+
+      chefs.each do |chef|
+        assert_enqueued_with(job: NotifyChefJob, args: [ order.id, chef.id ])
+      end
+    end
+
+    test "suppresses chef notifications when a caller rolls back an otherwise successful order" do
+      add_staff(@family, :chef, 4_000_000_032)
+
+      assert_no_enqueued_jobs only: NotifyChefJob do
+        assert_no_difference [ "Order.count", "OrderItem.count" ] do
+          Order.transaction do
+            create_order
+            raise ActiveRecord::Rollback
+          end
+        end
       end
     end
 
@@ -120,6 +159,12 @@ module Orders
     end
 
     private
+
+    def add_staff(family, role, telegram_id)
+      user = User.create!(telegram_id: telegram_id, first_name: "Повар")
+      family.family_members.create!(user: user, role: role)
+      user
+    end
 
     def item(**overrides)
       { dish_id: @dish.id, portion_id: @portion.id, modifier_option_ids: [ @milk.id ] }.merge(overrides)
