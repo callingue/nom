@@ -1,0 +1,40 @@
+import type { Family, User } from "./types.js";
+
+export class ApiError extends Error {
+  constructor(readonly status: number, readonly code?: string, readonly itemIndex?: number) {
+    super(code ?? `HTTP ${status}`);
+  }
+}
+
+export class Api {
+  constructor(private readonly initData: string) {}
+
+  private async request<T>(path: string, method = "GET", data?: object): Promise<T> {
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 12_000);
+    try {
+      const response = await fetch(`/api${path}`, {
+        method,
+        signal: controller.signal,
+        headers: {
+          Accept: "application/json",
+          Authorization: `tma ${this.initData}`,
+          ...(data && { "Content-Type": "application/json" }),
+        },
+        body: data && JSON.stringify(data),
+      });
+      if (!response.ok) {
+        const body = await response.json().catch(() => undefined);
+        throw new ApiError(response.status, body?.error?.code, body?.error?.item_index);
+      }
+      return await response.json() as T;
+    } finally {
+      window.clearTimeout(timeout);
+    }
+  }
+
+  login() { return this.request<User>("/telegram/login", "POST"); }
+  families() { return this.request<{ families: Family[] }>("/families"); }
+  createFamily(name: string) { return this.request<{ family: Family }>("/families", "POST", { name }); }
+  joinFamily(code: string) { return this.request<{ family: Family }>("/families/join", "POST", { invite_code: code }); }
+}

@@ -1,0 +1,11 @@
+{
+  "name": "nom-mini-app",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p frontend/tsconfig.json"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}

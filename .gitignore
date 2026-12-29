@@ -13,3 +13,6 @@
 # Ignore key files for decrypting credentials and more.
 /config/*.key
 
+/node_modules/
+/public/nom/js/
+
