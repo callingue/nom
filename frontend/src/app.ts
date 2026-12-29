@@ -4,9 +4,11 @@ import type { CartLine, DishSelection } from "./cart.js";
 import { checkoutView, initialCheckout } from "./checkout.js";
 import { dishView } from "./dish.js";
 import { detectLanguage, setLanguage, translator } from "./i18n.js";
+import type { TranslationKey } from "./i18n.js";
 import { menuResults, menuView as renderMenu } from "./menu.js";
 import { validSelection } from "./nutrition.js";
-import type { Dish, Family, Language, Menu, User } from "./types.js";
+import { orderList, orderView } from "./orders.js";
+import type { Dish, Family, Language, Menu, Order, User } from "./types.js";
 import { escapeHtml as h, icon, readStorage, safePhoto, writeStorage } from "./ui.js";
 
 const root = document.querySelector<HTMLElement>("#app")!;
@@ -18,9 +20,9 @@ let t = translator(language);
 let user: User | undefined;
 let families: Family[] = [];
 let family: Family | undefined;
-let screen: "menu" | "profile" | "dish" | "cart" = "menu";
+let screen: "menu" | "profile" | "dish" | "cart" | "orders" | "order" = "menu";
 let phase: "loading" | "outside" | "error" | "ready" = "loading";
-let notice = "";
+let notice: TranslationKey | undefined;
 let formBusy = false;
 let menu: Menu | undefined;
 let menuLoading = false;
@@ -34,6 +36,13 @@ let cart: CartLine[] = [];
 let checkout = initialCheckout();
 let placingOrder = false;
 let cartErrorIndex: number | undefined;
+let orders: Order[] = [];
+let ordersLoading = false;
+let ordersError = false;
+let ordersRequest = 0;
+let activeOrderId: number | undefined;
+let orderBack: "menu" | "orders" = "orders";
+let changingStatus = false;
 
 function chooseLanguage(next: Language) {
   language = next;
@@ -52,12 +61,12 @@ function languagePicker() {
 function avatar() {
   const photo = safePhoto(user?.avatar_url);
   const initial = h(user?.first_name.trim().at(0)?.toLocaleUpperCase() ?? "N");
-  return `<span class="avatar">${photo ? `<img src="${photo}" alt="" referrerpolicy="no-referrer">` : initial}</span>`;
+  return `<span class="avatar">${initial}${photo ? `<img src="${photo}" alt="" referrerpolicy="no-referrer">` : ""}</span>`;
 }
 
 function header() {
-  if (screen === "dish" || screen === "cart") return `<header class="topbar topbar--detail">
-    <button class="icon-button" data-action="menu" aria-label="${t("back")}">${icon("back")}</button>
+  if (screen === "dish" || screen === "cart" || screen === "order") return `<header class="topbar topbar--detail">
+    <button class="icon-button" data-action="back" aria-label="${t("back")}">${icon("back")}</button>
     <button class="wordmark" data-action="menu" aria-label="NOM">nom</button>
   </header>`;
   return `<header class="topbar">
@@ -73,6 +82,7 @@ function bottomNav() {
   const count = cart.reduce((total, line) => total + line.quantity, 0);
   return `<nav class="bottom-nav" aria-label="NOM">
     <button data-action="menu" aria-current="${screen === "menu" ? "page" : "false"}">${icon("home")}<span>${t("menu")}</span></button>
+    <button data-action="orders" aria-current="${screen === "orders" || screen === "order" ? "page" : "false"}">${icon("orders")}<span>${t("orders")}</span></button>
     <button data-action="profile" aria-current="${screen === "profile" ? "page" : "false"}">${icon("profile")}<span>${t("profile")}</span></button>
     <button class="nav-cart" data-action="cart" aria-label="${t("cart")} ${count}">
       ${icon("cart")}${count ? `<b>${count}</b>` : ""}<span>${t("cart")}</span></button>
@@ -123,6 +133,17 @@ function menuView() {
   return renderMenu(menu, category, query, t);
 }
 
+function ordersView() {
+  if (!family) return `<div class="empty-state"><p>${t("welcomeText")}</p>
+    <button class="primary" data-action="profile">${t("chooseFamily")}</button></div>`;
+  const order = orders.find((entry) => entry.id === activeOrderId);
+  if (screen === "order" && order && user) return orderView(order, menu, family, user.id, changingStatus, t, language);
+  if (ordersLoading) return `<p class="empty-state" role="status">${t("loadingOrders")}</p>`;
+  if (ordersError || screen === "order") return `<div class="empty-state"><p>${t(ordersError ? "networkError" : "orderMissing")}</p>
+    <button class="secondary" data-action="refresh-orders">${t("retry")}</button></div>`;
+  return orderList(orders, t, language);
+}
+
 function render() {
   if (phase === "loading") {
     root.innerHTML = `<div class="splash" role="status" aria-label="${t("loading")}">
@@ -131,19 +152,20 @@ function render() {
   }
   if (phase !== "ready") {
     root.innerHTML = `<main class="shell gate"><span class="wordmark">nom</span>
-      <h1>${phase === "outside" ? t("openTelegram") : h(notice)}</h1>
+      <h1>${phase === "outside" ? t("openTelegram") : t(notice ?? "networkError")}</h1>
       ${phase === "outside" ? `<p>${t("openTelegramText")}</p>` : `<button class="primary" data-action="retry">${t("retry")}</button>`}
       ${languagePicker()}</main>`;
     return;
   }
   root.innerHTML = `<div class="shell">${header()}
     <main class="content" id="main">
-      ${notice ? `<p class="notice" role="status">${h(notice)}</p>` : ""}
+      ${notice ? `<p class="notice" role="status">${t(notice)}</p>` : ""}
       ${screen === "profile" ? profileView() : screen === "cart" ? checkoutView(cart, menu, checkout, placingOrder, cartErrorIndex, t, language)
+        : screen === "orders" || screen === "order" ? ordersView()
         : screen === "dish" && activeDish && draft
         ? dishView(activeDish, draft, t, language) : menuView()}
     </main>${screen === "dish" || screen === "cart" ? "" : bottomNav()}</div>`;
-  if (screen === "dish" || screen === "cart") telegram?.BackButton?.show();
+  if (screen === "dish" || screen === "cart" || screen === "order") telegram?.BackButton?.show();
   else telegram?.BackButton?.hide();
 }
 
@@ -156,6 +178,11 @@ async function selectFamily(selected?: Family) {
   cart = selected && user ? readCart(user.id, selected.id) : [];
   checkout = initialCheckout();
   cartErrorIndex = undefined;
+  activeOrderId = undefined;
+  orders = [];
+  ordersLoading = false;
+  ordersError = false;
+  ordersRequest++;
   if (selected && user) writeStorage(`nom.family.${user.id}`, String(selected.id));
   await loadMenu();
 }
@@ -170,7 +197,7 @@ async function submitOrder() {
   const familyId = family.id;
   const scheduled = checkout.timing === "later" ? new Date(checkout.scheduledLocal) : null;
   if (scheduled && (!Number.isFinite(scheduled.getTime()) || scheduled.getTime() <= Date.now())) {
-    notice = t("invalidTime");
+    notice = "invalidTime";
     render();
     return;
   }
@@ -180,31 +207,97 @@ async function submitOrder() {
     comment: checkout.comment.trim() || null,
   };
   placingOrder = true;
-  notice = "";
+  notice = undefined;
   cartErrorIndex = undefined;
   render();
   try {
-    await api.placeOrder(familyId, payload);
+    const { order } = await api.placeOrder(familyId, payload);
     writeCart(customerId, familyId, []);
     if (family?.id === familyId) {
       cart = [];
       checkout = initialCheckout();
-      screen = "menu";
-      notice = t("orderPlaced");
+      screen = "order";
+      orderBack = "menu";
+      activeOrderId = order.id;
+      orders = [order, ...orders.filter((entry) => entry.id !== order.id)];
     }
   } catch (error) {
     if (family?.id === familyId) {
-      if (error instanceof ApiError && error.status === 401) notice = t("expired");
+      if (error instanceof ApiError && error.status === 401) notice = "expired";
       else if (error instanceof ApiError && error.status === 422) {
-        notice = t("orderRejected");
+        notice = "orderRejected";
         cartErrorIndex = error.itemIndex;
-      } else notice = t("orderUncertain");
+      } else notice = "orderUncertain";
     }
   } finally {
     placingOrder = false;
     render();
     window.scrollTo(0, 0);
   }
+}
+
+async function loadOrders(inBackground = false) {
+  if (!family || ordersLoading || changingStatus) return;
+  const request = ++ordersRequest;
+  ordersLoading = true;
+  if (!inBackground) render();
+  let changed = false;
+  try {
+    const result = await api.orders(family.id);
+    if (request === ordersRequest) {
+      changed = JSON.stringify(result.orders) !== JSON.stringify(orders) || ordersError;
+      orders = result.orders;
+      ordersError = false;
+    }
+  } catch (error) {
+    if (request === ordersRequest && !inBackground) {
+      ordersError = true;
+      showError(error);
+    }
+  } finally {
+    if (request === ordersRequest) {
+      ordersLoading = false;
+      if ((screen === "order" || screen === "orders") && (!inBackground || changed)) render();
+    }
+  }
+}
+
+async function changeOrderStatus(status: "cooking" | "ready") {
+  if (!family || activeOrderId === undefined || changingStatus) return;
+  const familyId = family.id;
+  changingStatus = true;
+  ordersLoading = false;
+  ordersRequest++;
+  notice = undefined;
+  render();
+  let refresh = false;
+  try {
+    const result = await api.changeOrderStatus(familyId, activeOrderId, status);
+    if (family?.id === familyId) {
+      orders = orders.map((order) => order.id === result.order.id ? result.order : order);
+    }
+  } catch (error) {
+    if (family?.id === familyId) {
+      if (error instanceof ApiError && error.status === 409) {
+        notice = "statusConflict";
+        refresh = true;
+      } else if (error instanceof ApiError && error.status === 403) notice = "orderForbidden";
+      else showError(error);
+    }
+  } finally {
+    changingStatus = false;
+    if (refresh) void loadOrders();
+    render();
+  }
+}
+
+function goBack() {
+  const returningToOrders = screen === "order" && orderBack === "orders";
+  screen = returningToOrders ? "orders" : "menu";
+  notice = undefined;
+  render();
+  if (returningToOrders) void loadOrders(true);
+  window.scrollTo(0, 0);
 }
 
 async function loadMenu() {
@@ -229,14 +322,15 @@ async function loadMenu() {
 }
 
 function showError(error: unknown, invitation = false) {
-  notice = error instanceof ApiError && error.status === 401 ? t("expired")
-    : invitation && error instanceof ApiError && error.status === 404 ? t("badInvite")
-    : t("networkError");
+  notice = error instanceof ApiError && error.status === 401 ? "expired"
+    : invitation && error instanceof ApiError && [404, 422].includes(error.status) ? "badInvite"
+    : error instanceof ApiError && error.code === "invalid_family_name" ? "invalidFamilyName"
+    : "networkError";
 }
 
 async function boot() {
   phase = "loading";
-  notice = "";
+  notice = undefined;
   screen = "menu";
   render();
   if (!telegram?.initData) {
@@ -275,6 +369,11 @@ root.addEventListener("input", (event) => {
   root.querySelector("#menu-results")!.innerHTML = menuResults(menu, category, query, t);
 });
 
+root.addEventListener("error", (event) => {
+  const image = event.target;
+  if (image instanceof HTMLImageElement && image.closest(".photo, .avatar")) image.remove();
+}, true);
+
 root.addEventListener("change", (event) => {
   const input = event.target as HTMLInputElement;
   if (input.form?.dataset.form === "checkout" && input.name === "timing") {
@@ -303,7 +402,7 @@ root.addEventListener("change", (event) => {
 });
 
 root.addEventListener("click", async (event) => {
-  const target = (event.target as Element).closest<HTMLElement>("[data-action],[data-language],[data-family],[data-category],[data-dish]");
+  const target = (event.target as Element).closest<HTMLElement>("[data-action],[data-language],[data-family],[data-category],[data-dish],[data-order]");
   if (!target) return;
   const nextLanguage = target.dataset.language;
   if (nextLanguage === "ru" || nextLanguage === "en") { chooseLanguage(nextLanguage); return; }
@@ -312,7 +411,16 @@ root.addEventListener("click", async (event) => {
     if (!activeDish) return;
     draft = initialSelection(activeDish);
     screen = "dish";
-    notice = "";
+    notice = undefined;
+    render();
+    window.scrollTo(0, 0);
+    return;
+  }
+  if (target.dataset.order) {
+    activeOrderId = Number(target.dataset.order);
+    orderBack = "orders";
+    screen = "order";
+    notice = undefined;
     render();
     window.scrollTo(0, 0);
     return;
@@ -330,7 +438,7 @@ root.addEventListener("click", async (event) => {
   }
   if (target.dataset.family) {
     screen = "menu";
-    notice = "";
+    notice = undefined;
     void selectFamily(families.find((entry) => entry.id === Number(target.dataset.family)));
     window.scrollTo(0, 0);
     return;
@@ -338,6 +446,20 @@ root.addEventListener("click", async (event) => {
   switch (target.dataset.action) {
     case "retry": await boot(); break;
     case "retry-menu": void loadMenu(); break;
+    case "back": goBack(); break;
+    case "orders":
+      screen = "orders";
+      notice = undefined;
+      render();
+      void loadOrders();
+      window.scrollTo(0, 0);
+      break;
+    case "refresh-orders":
+      notice = undefined;
+      void loadOrders();
+      break;
+    case "take-order": void changeOrderStatus("cooking"); break;
+    case "finish-order": void changeOrderStatus("ready"); break;
     case "dish-minus":
     case "dish-plus":
       if (draft) {
@@ -350,7 +472,7 @@ root.addEventListener("click", async (event) => {
       if (!placingOrder && activeDish && draft && family && user && validSelection(activeDish, draft.portionId, draft.optionIds)) {
         addCartLine(cart, activeDish, draft);
         saveCart();
-        notice = t("addedToCart");
+        notice = "addedToCart";
         screen = "menu";
         render();
         window.scrollTo(0, 0);
@@ -358,7 +480,7 @@ root.addEventListener("click", async (event) => {
       break;
     case "cart":
       screen = "cart";
-      notice = "";
+      notice = undefined;
       cartErrorIndex = undefined;
       render();
       window.scrollTo(0, 0);
@@ -379,7 +501,7 @@ root.addEventListener("click", async (event) => {
     case "profile":
     case "menu":
       screen = target.dataset.action;
-      notice = "";
+      notice = undefined;
       render();
       window.scrollTo(0, 0);
       break;
@@ -388,7 +510,7 @@ root.addEventListener("click", async (event) => {
       if (!invite) return;
       try {
         await navigator.clipboard.writeText(invite);
-        notice = t("copied");
+        notice = "copied";
         render();
       } catch {
         root.querySelector<HTMLInputElement>(".invite-value input")?.select();
@@ -420,7 +542,7 @@ root.addEventListener("submit", async (event) => {
     families = [...families.filter((entry) => entry.id !== result.family.id), result.family]
       .sort((left, right) => left.id - right.id);
     screen = formName === "create-family" ? "profile" : "menu";
-    notice = "";
+    notice = undefined;
     void selectFamily(result.family);
   } catch (error) {
     showError(error, formName === "join-family");
@@ -429,7 +551,7 @@ root.addEventListener("submit", async (event) => {
       const message = document.createElement("p");
       message.className = "notice";
       message.setAttribute("role", "alert");
-      message.textContent = notice;
+      message.textContent = t(notice ?? "networkError");
       form.prepend(message);
     }
   } finally {
@@ -442,13 +564,12 @@ root.addEventListener("submit", async (event) => {
 setLanguage(language);
 telegram?.ready();
 telegram?.expand();
-telegram?.setHeaderColor?.("#FAF7F2");
-telegram?.setBackgroundColor?.("#FAF7F2");
-telegram?.BackButton?.onClick(() => {
-  if (screen === "dish" || screen === "cart") {
-    screen = "menu";
-    render();
-    window.scrollTo(0, 0);
-  }
-});
+if (telegram?.isVersionAtLeast?.("6.9") !== false) {
+  telegram?.setHeaderColor?.("#FAF7F2");
+  telegram?.setBackgroundColor?.("#FAF7F2");
+}
+telegram?.BackButton?.onClick(goBack);
+window.setInterval(() => {
+  if (phase === "ready" && !document.hidden && (screen === "orders" || screen === "order")) void loadOrders(true);
+}, 8_000);
 void boot();

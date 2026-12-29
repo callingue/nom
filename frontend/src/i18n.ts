@@ -10,6 +10,7 @@ const en = {
   retry: "Try again", networkError: "Unable to load. Please try again.",
   expired: "Open NOM again from Telegram to refresh your session.",
   badInvite: "This invitation code was not found.", invite: "Invite family",
+  invalidFamilyName: "Enter a family name.",
   copied: "Copied", copy: "Copy", language: "Language", back: "Back", close: "Close",
   member: "Member", chef: "Chef", admin: "Admin",
   findDish: "Find a dish", all: "All", heroMenu: "What’s cooking?",
@@ -28,6 +29,14 @@ const en = {
   invalidTime: "Choose a time in the future.",
   orderRejected: "The order could not be placed. Review your selections.",
   orderUncertain: "The order could not be confirmed. Check your orders before trying again.",
+  orderNumber: "Order #", pending: "Order received", cooking: "Cooking", ready: "Ready", cancelled: "Cancelled",
+  pendingText: "We’ve got your order.", cookingText: "Your dishes are being prepared.",
+  readyText: "Your order is ready.", readySoon: "Your order will be ready soon.",
+  pendingHero: "Order received!", cookingHero: "Your chef is on it!", readyHero: "Time to eat!",
+  emptyOrders: "No orders yet.", loadingOrders: "Loading orders…", orderMissing: "This order is no longer available.",
+  takeOrder: "Start cooking", markReady: "Mark as ready", statusConflict: "The order has changed. Its latest status is shown below.",
+  orderForbidden: "This action is unavailable for your role.", savingStatus: "Updating order…",
+  scheduled: "Scheduled for", created: "Placed", refresh: "Refresh",
 };
 
 const ru: Record<keyof typeof en, string> = {
@@ -39,6 +48,7 @@ const ru: Record<keyof typeof en, string> = {
   retry: "Попробовать снова", networkError: "Не удалось загрузить данные. Попробуйте ещё раз.",
   expired: "Откройте NOM из Telegram заново, чтобы обновить сеанс.",
   badInvite: "Код приглашения не найден.", invite: "Пригласить в семью",
+  invalidFamilyName: "Введите название семьи.",
   copied: "Скопировано", copy: "Копировать", language: "Язык", back: "Назад", close: "Закрыть",
   member: "Участник", chef: "Повар", admin: "Администратор",
   findDish: "Найти блюдо", all: "Все", heroMenu: "Что готовим?",
@@ -57,6 +67,14 @@ const ru: Record<keyof typeof en, string> = {
   invalidTime: "Выберите время в будущем.",
   orderRejected: "Заказ не принят. Проверьте выбранные позиции.",
   orderUncertain: "Не удалось подтвердить заказ. Проверьте список заказов перед повторной отправкой.",
+  orderNumber: "Заказ №", pending: "Заказ принят", cooking: "Готовится", ready: "Готов", cancelled: "Отменён",
+  pendingText: "Мы получили ваш заказ.", cookingText: "Повар уже готовит ваши блюда.",
+  readyText: "Заказ можно забирать.", readySoon: "Скоро ваш заказ будет готов.",
+  pendingHero: "Заказ принят!", cookingHero: "Повар уже готовит!", readyHero: "К столу!",
+  emptyOrders: "Заказов пока нет.", loadingOrders: "Загружаем заказы…", orderMissing: "Этот заказ больше недоступен.",
+  takeOrder: "Взять в работу", markReady: "Отметить готовым", statusConflict: "Статус заказа изменился. Ниже показано актуальное состояние.",
+  orderForbidden: "У вашей роли нет доступа к этому действию.", savingStatus: "Обновляем заказ…",
+  scheduled: "Ко времени", created: "Оформлен", refresh: "Обновить",
 };
 
 export function detectLanguage(preferred?: string): Language {

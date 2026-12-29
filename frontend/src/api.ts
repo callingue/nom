@@ -41,4 +41,10 @@ export class Api {
   placeOrder(familyId: number, order: OrderInput) {
     return this.request<{ order: Order }>(`/families/${familyId}/orders`, "POST", order);
   }
+  orders(familyId: number) {
+    return this.request<{ orders: Order[] }>(`/families/${familyId}/orders`);
+  }
+  changeOrderStatus(familyId: number, orderId: number, status: "cooking" | "ready") {
+    return this.request<{ order: Order }>(`/families/${familyId}/orders/${orderId}/status`, "PATCH", { status });
+  }
 }

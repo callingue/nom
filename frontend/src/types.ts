@@ -113,6 +113,7 @@ export interface TelegramApp {
   initDataUnsafe?: { start_param?: string; user?: { language_code?: string } };
   ready(): void;
   expand(): void;
+  isVersionAtLeast?(version: string): boolean;
   setHeaderColor?(color: string): void;
   setBackgroundColor?(color: string): void;
   BackButton?: { show(): void; hide(): void; onClick(callback: () => void): void };
