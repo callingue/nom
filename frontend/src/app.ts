@@ -1,6 +1,7 @@
 import { Api, ApiError } from "./api.js";
-import { addCartLine, initialSelection, MAX_QUANTITY, readCart, writeCart } from "./cart.js";
+import { addCartLine, initialSelection, MAX_QUANTITY, orderItems, readCart, resolveCart, writeCart } from "./cart.js";
 import type { CartLine, DishSelection } from "./cart.js";
+import { checkoutView, initialCheckout } from "./checkout.js";
 import { dishView } from "./dish.js";
 import { detectLanguage, setLanguage, translator } from "./i18n.js";
 import { menuResults, menuView as renderMenu } from "./menu.js";
@@ -17,7 +18,7 @@ let t = translator(language);
 let user: User | undefined;
 let families: Family[] = [];
 let family: Family | undefined;
-let screen: "menu" | "profile" | "dish" = "menu";
+let screen: "menu" | "profile" | "dish" | "cart" = "menu";
 let phase: "loading" | "outside" | "error" | "ready" = "loading";
 let notice = "";
 let formBusy = false;
@@ -30,6 +31,9 @@ let query = "";
 let activeDish: Dish | undefined;
 let draft: DishSelection | undefined;
 let cart: CartLine[] = [];
+let checkout = initialCheckout();
+let placingOrder = false;
+let cartErrorIndex: number | undefined;
 
 function chooseLanguage(next: Language) {
   language = next;
@@ -52,7 +56,7 @@ function avatar() {
 }
 
 function header() {
-  if (screen === "dish") return `<header class="topbar topbar--detail">
+  if (screen === "dish" || screen === "cart") return `<header class="topbar topbar--detail">
     <button class="icon-button" data-action="menu" aria-label="${t("back")}">${icon("back")}</button>
     <button class="wordmark" data-action="menu" aria-label="NOM">nom</button>
   </header>`;
@@ -66,9 +70,12 @@ function header() {
 }
 
 function bottomNav() {
+  const count = cart.reduce((total, line) => total + line.quantity, 0);
   return `<nav class="bottom-nav" aria-label="NOM">
     <button data-action="menu" aria-current="${screen === "menu" ? "page" : "false"}">${icon("home")}<span>${t("menu")}</span></button>
     <button data-action="profile" aria-current="${screen === "profile" ? "page" : "false"}">${icon("profile")}<span>${t("profile")}</span></button>
+    <button class="nav-cart" data-action="cart" aria-label="${t("cart")} ${count}">
+      ${icon("cart")}${count ? `<b>${count}</b>` : ""}<span>${t("cart")}</span></button>
   </nav>`;
 }
 
@@ -132,10 +139,11 @@ function render() {
   root.innerHTML = `<div class="shell">${header()}
     <main class="content" id="main">
       ${notice ? `<p class="notice" role="status">${h(notice)}</p>` : ""}
-      ${screen === "profile" ? profileView() : screen === "dish" && activeDish && draft
+      ${screen === "profile" ? profileView() : screen === "cart" ? checkoutView(cart, menu, checkout, placingOrder, cartErrorIndex, t, language)
+        : screen === "dish" && activeDish && draft
         ? dishView(activeDish, draft, t, language) : menuView()}
-    </main>${screen === "dish" ? "" : bottomNav()}</div>`;
-  if (screen === "dish") telegram?.BackButton?.show();
+    </main>${screen === "dish" || screen === "cart" ? "" : bottomNav()}</div>`;
+  if (screen === "dish" || screen === "cart") telegram?.BackButton?.show();
   else telegram?.BackButton?.hide();
 }
 
@@ -146,8 +154,57 @@ async function selectFamily(selected?: Family) {
   activeDish = undefined;
   draft = undefined;
   cart = selected && user ? readCart(user.id, selected.id) : [];
+  checkout = initialCheckout();
+  cartErrorIndex = undefined;
   if (selected && user) writeStorage(`nom.family.${user.id}`, String(selected.id));
   await loadMenu();
+}
+
+function saveCart() {
+  if (user && family) writeCart(user.id, family.id, cart);
+}
+
+async function submitOrder() {
+  if (!user || !family || placingOrder || !cart.length || resolveCart(cart, menu).some((entry) => !entry.valid)) return;
+  const customerId = user.id;
+  const familyId = family.id;
+  const scheduled = checkout.timing === "later" ? new Date(checkout.scheduledLocal) : null;
+  if (scheduled && (!Number.isFinite(scheduled.getTime()) || scheduled.getTime() <= Date.now())) {
+    notice = t("invalidTime");
+    render();
+    return;
+  }
+  const payload = {
+    items: orderItems(cart),
+    scheduled_for: scheduled?.toISOString() ?? null,
+    comment: checkout.comment.trim() || null,
+  };
+  placingOrder = true;
+  notice = "";
+  cartErrorIndex = undefined;
+  render();
+  try {
+    await api.placeOrder(familyId, payload);
+    writeCart(customerId, familyId, []);
+    if (family?.id === familyId) {
+      cart = [];
+      checkout = initialCheckout();
+      screen = "menu";
+      notice = t("orderPlaced");
+    }
+  } catch (error) {
+    if (family?.id === familyId) {
+      if (error instanceof ApiError && error.status === 401) notice = t("expired");
+      else if (error instanceof ApiError && error.status === 422) {
+        notice = t("orderRejected");
+        cartErrorIndex = error.itemIndex;
+      } else notice = t("orderUncertain");
+    }
+  } finally {
+    placingOrder = false;
+    render();
+    window.scrollTo(0, 0);
+  }
 }
 
 async function loadMenu() {
@@ -208,6 +265,11 @@ async function boot() {
 
 root.addEventListener("input", (event) => {
   const input = event.target as HTMLInputElement;
+  if (input.form?.dataset.form === "checkout") {
+    if (input.name === "comment") checkout.comment = input.value;
+    else if (input.name === "scheduled") checkout.scheduledLocal = input.value;
+    return;
+  }
   if (input.id !== "dish-search" || !menu) return;
   query = input.value;
   root.querySelector("#menu-results")!.innerHTML = menuResults(menu, category, query, t);
@@ -215,6 +277,12 @@ root.addEventListener("input", (event) => {
 
 root.addEventListener("change", (event) => {
   const input = event.target as HTMLInputElement;
+  if (input.form?.dataset.form === "checkout" && input.name === "timing") {
+    checkout.timing = input.value === "later" ? "later" : "asap";
+    render();
+    root.querySelector<HTMLInputElement>(`[name="timing"][value="${checkout.timing}"]`)?.focus({ preventScroll: true });
+    return;
+  }
   if (!activeDish || !draft || screen !== "dish") return;
   if (input.dataset.portion) draft.portionId = Number(input.dataset.portion);
   else if (input.dataset.group && input.dataset.option) {
@@ -279,15 +347,35 @@ root.addEventListener("click", async (event) => {
       }
       break;
     case "add-dish":
-      if (activeDish && draft && family && user && validSelection(activeDish, draft.portionId, draft.optionIds)) {
+      if (!placingOrder && activeDish && draft && family && user && validSelection(activeDish, draft.portionId, draft.optionIds)) {
         addCartLine(cart, activeDish, draft);
-        writeCart(user.id, family.id, cart);
+        saveCart();
         notice = t("addedToCart");
         screen = "menu";
         render();
         window.scrollTo(0, 0);
       }
       break;
+    case "cart":
+      screen = "cart";
+      notice = "";
+      cartErrorIndex = undefined;
+      render();
+      window.scrollTo(0, 0);
+      break;
+    case "cart-minus":
+    case "cart-plus": {
+      const index = Number(target.dataset.line);
+      const line = cart[index];
+      if (!line || placingOrder) break;
+      const next = line.quantity + (target.dataset.action === "cart-plus" ? 1 : -1);
+      if (next === 0) cart.splice(index, 1);
+      else line.quantity = Math.min(MAX_QUANTITY, next);
+      saveCart();
+      cartErrorIndex = undefined;
+      render();
+      break;
+    }
     case "profile":
     case "menu":
       screen = target.dataset.action;
@@ -313,6 +401,11 @@ root.addEventListener("click", async (event) => {
 root.addEventListener("submit", async (event) => {
   const form = event.target as HTMLFormElement;
   const formName = form.dataset.form;
+  if (formName === "checkout") {
+    event.preventDefault();
+    await submitOrder();
+    return;
+  }
   if (formName !== "create-family" && formName !== "join-family") return;
   event.preventDefault();
   if (formBusy) return;
@@ -352,7 +445,7 @@ telegram?.expand();
 telegram?.setHeaderColor?.("#FAF7F2");
 telegram?.setBackgroundColor?.("#FAF7F2");
 telegram?.BackButton?.onClick(() => {
-  if (screen === "dish") {
+  if (screen === "dish" || screen === "cart") {
     screen = "menu";
     render();
     window.scrollTo(0, 0);

@@ -71,6 +71,43 @@ export interface Menu {
   categories: Category[];
 }
 
+export type OrderStatus = "pending" | "cooking" | "ready" | "cancelled";
+
+export interface OrderItemInput {
+  dish_id: number;
+  portion_id: number | null;
+  modifier_option_ids: number[];
+  quantity: number;
+}
+
+export interface OrderInput {
+  items: OrderItemInput[];
+  scheduled_for: string | null;
+  comment: string | null;
+}
+
+export interface OrderItem {
+  id: number;
+  dish_id: number | null;
+  quantity: number;
+  dish_name_snapshot: string;
+  portion_name_snapshot: string | null;
+  modifiers_snapshot: string[];
+  nutrition_snapshot: Partial<import("./nutrition.js").Nutrition>;
+}
+
+export interface Order {
+  id: number;
+  family_id: number;
+  customer_id: number;
+  chef_id: number | null;
+  status: OrderStatus;
+  comment: string | null;
+  scheduled_for: string | null;
+  created_at: string;
+  items: OrderItem[];
+}
+
 export interface TelegramApp {
   initData: string;
   initDataUnsafe?: { start_param?: string; user?: { language_code?: string } };

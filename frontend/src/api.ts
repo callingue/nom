@@ -1,4 +1,4 @@
-import type { Family, Menu, User } from "./types.js";
+import type { Family, Menu, Order, OrderInput, User } from "./types.js";
 
 export class ApiError extends Error {
   constructor(readonly status: number, readonly code?: string, readonly itemIndex?: number) {
@@ -38,4 +38,7 @@ export class Api {
   createFamily(name: string) { return this.request<{ family: Family }>("/families", "POST", { name }); }
   joinFamily(code: string) { return this.request<{ family: Family }>("/families/join", "POST", { invite_code: code }); }
   menu(familyId: number) { return this.request<Menu>(`/families/${familyId}/menu`); }
+  placeOrder(familyId: number, order: OrderInput) {
+    return this.request<{ order: Order }>(`/families/${familyId}/orders`, "POST", order);
+  }
 }

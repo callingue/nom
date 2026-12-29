@@ -1,4 +1,5 @@
-import type { Dish } from "./types.js";
+import { calculateNutrition, selectedOptions, validSelection } from "./nutrition.js";
+import type { Dish, Menu, OrderItemInput } from "./types.js";
 import { readStorage, writeStorage } from "./ui.js";
 
 export const MAX_QUANTITY = 99;
@@ -51,4 +52,26 @@ export function addCartLine(lines: CartLine[], dish: Dish, selection: DishSelect
     && line.optionIds.length === optionIds.length && line.optionIds.every((id, index) => id === optionIds[index]));
   if (existing) existing.quantity = Math.min(MAX_QUANTITY, existing.quantity + selection.quantity);
   else lines.push({ ...selection, optionIds, dishId: dish.id, name: dish.name, photoUrl: dish.photo_url });
+}
+
+export function resolveCart(lines: CartLine[], menu?: Menu) {
+  const dishes = new Map(menu?.categories.flatMap((category) => category.dishes).map((dish) => [dish.id, dish]));
+
+  return lines.map((line) => {
+    const dish = dishes.get(line.dishId);
+    const portion = dish?.portions.find((entry) => entry.id === line.portionId);
+    const options = dish ? selectedOptions(dish, line.optionIds) : [];
+    const valid = Boolean(dish && validSelection(dish, line.portionId, line.optionIds));
+
+    return {
+      line, dish, valid, portion, options,
+      nutrition: valid && dish ? calculateNutrition(dish, portion, options, line.quantity) : null,
+    };
+  });
+}
+
+export function orderItems(lines: CartLine[]): OrderItemInput[] {
+  return lines.map(({ dishId, portionId, optionIds, quantity }) => ({
+    dish_id: dishId, portion_id: portionId, modifier_option_ids: optionIds, quantity,
+  }));
 }
