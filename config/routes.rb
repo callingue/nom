@@ -7,6 +7,7 @@ Rails.application.routes.draw do
 
   namespace :api do
     get "me", to: "me#show"
+    post "telegram/login", to: "registrations#create", as: :telegram_login
     resources :families, only: :index
     get "families/:family_id/menu", to: "menus#show", as: :family_menu, constraints: { family_id: /\d+/ }
     get "families/:family_id/orders", to: "orders#index", as: :family_orders, constraints: { family_id: /\d+/ }

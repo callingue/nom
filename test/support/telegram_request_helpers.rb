@@ -21,8 +21,9 @@ module TelegramRequestHelpers
 
   private
 
-  def authorization_header(telegram_id, token: BOT_TOKEN)
-    fields = { "auth_date" => Time.current.to_i.to_s, "user" => { id: telegram_id }.to_json }
+  def authorization_header(telegram_id, token: BOT_TOKEN, user_attributes: {})
+    profile = user_attributes.stringify_keys.merge("id" => telegram_id)
+    fields = { "auth_date" => Time.current.to_i.to_s, "user" => profile.to_json }
     check_string = fields.sort.map { |key, value| "#{key}=#{value}" }.join("\n")
     secret_key = OpenSSL::HMAC.digest("SHA256", "WebAppData", token)
     fields["hash"] = OpenSSL::HMAC.hexdigest("SHA256", secret_key, check_string)
