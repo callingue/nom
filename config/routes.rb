@@ -8,6 +8,7 @@ Rails.application.routes.draw do
   namespace :api do
     get "me", to: "me#show"
     resources :families, only: :index
+    get "families/:family_id/menu", to: "menus#show", as: :family_menu, constraints: { family_id: /\d+/ }
   end
 
   # Defines the root path route ("/")
