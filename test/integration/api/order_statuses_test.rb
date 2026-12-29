@@ -4,6 +4,7 @@ require_relative "../../support/telegram_request_helpers"
 module Api
   class OrderStatusesTest < ActionDispatch::IntegrationTest
     include TelegramRequestHelpers
+    include ActiveJob::TestHelper
 
     setup do
       @family = Family.create!(name: "Семья", invite_code: "order-status-family")
@@ -17,15 +18,47 @@ module Api
     end
 
     test "a chef takes an order and marks it ready" do
-      update_status_as(@chef, "cooking")
+      assert_no_enqueued_jobs only: Orders::NotifyCustomerJob do
+        update_status_as(@chef, "cooking")
+      end
 
       assert_response :ok
       assert_equal [ "cooking", @chef.id ], response.parsed_body.fetch("order").values_at("status", "chef_id")
 
-      update_status_as(@chef, "ready")
+      assert_enqueued_with(job: Orders::NotifyCustomerJob, args: [ @order.id ]) do
+        update_status_as(@chef, "ready")
+      end
 
       assert_response :ok
       assert_equal [ "ready", @chef.id ], @order.reload.attributes.values_at("status", "chef_id")
+    end
+
+    test "a conflicting repeat of the ready request queues no second notification" do
+      @order.update!(status: :cooking, chef: @chef)
+
+      assert_enqueued_jobs 1, only: Orders::NotifyCustomerJob do
+        update_status_as(@chef, "ready")
+        assert_response :ok
+
+        assert_no_enqueued_jobs only: Orders::NotifyCustomerJob do
+          update_status_as(@chef, "ready")
+          assert_response :conflict
+        end
+      end
+    end
+
+    test "a rolled back ready transition queues no notification" do
+      @order.update!(status: :cooking, chef: @chef)
+
+      assert_no_enqueued_jobs only: Orders::NotifyCustomerJob do
+        Order.transaction do
+          update_status_as(@chef, "ready")
+          assert_response :ok
+          raise ActiveRecord::Rollback
+        end
+      end
+
+      assert @order.reload.cooking?
     end
 
     test "an admin can take an order and becomes the assigned chef" do

@@ -31,6 +31,7 @@ module Orders
           raise Forbidden unless order.chef_id == @actor.id
 
           order.update!(status: :ready)
+          ActiveRecord.after_all_transactions_commit { NotifyCustomerJob.perform_later(order.id) }
         else
           raise InvalidStatus
         end
