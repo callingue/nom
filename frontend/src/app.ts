@@ -88,7 +88,7 @@ function bottomNav() {
     <button data-action="orders" aria-current="${screen === "orders" || screen === "order" ? "page" : "false"}">${icon("orders")}<span>${t("orders")}</span></button>
     <button data-action="profile" aria-current="${screen === "profile" ? "page" : "false"}">${icon("profile")}<span>${t("profile")}</span></button>
     <button class="nav-cart" data-action="cart" aria-label="${t("cart")} ${count}">
-      ${icon("cart")}${count ? `<b>${count}</b>` : ""}<span>${t("cart")}</span></button>
+      ${icon("cart")}${count ? `<b aria-hidden="true">${count > 99 ? "99+" : count}</b>` : ""}<span>${t("cart")}</span></button>
   </nav>`;
 }
 
