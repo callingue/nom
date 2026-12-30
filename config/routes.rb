@@ -11,6 +11,20 @@ Rails.application.routes.draw do
     resources :families, only: %i[ index create ]
     post "families/join", to: "families#join", as: :join_family
     get "families/:family_id/menu", to: "menus#show", as: :family_menu, constraints: { family_id: /\d+/ }
+    scope "families/:family_id/menu/manage", as: :family_menu_management, controller: :menu_management,
+      constraints: { family_id: /\d+/, id: /\d+/, dish_id: /\d+/, group_id: /\d+/ } do
+      get "", action: :show
+      post "categories", action: :create_category
+      patch "categories/:id", action: :update_category
+      post "dishes", action: :create_dish
+      patch "dishes/:id", action: :update_dish
+      post "dishes/:dish_id/portions", action: :create_portion
+      patch "dishes/:dish_id/portions/:id", action: :update_portion
+      post "modifier_groups", action: :create_group
+      patch "modifier_groups/:id", action: :update_group
+      post "modifier_groups/:group_id/options", action: :create_option
+      patch "modifier_groups/:group_id/options/:id", action: :update_option
+    end
     get "families/:family_id/orders", to: "orders#index", as: :family_orders, constraints: { family_id: /\d+/ }
     post "families/:family_id/orders", to: "orders#create", constraints: { family_id: /\d+/ }
     patch "families/:family_id/orders/:order_id/status", to: "orders#update_status", as: :family_order_status,
