@@ -6,6 +6,7 @@ import { dishView } from "./dish.js";
 import { detectLanguage, setLanguage, translator } from "./i18n.js";
 import type { TranslationKey } from "./i18n.js";
 import { menuResults, menuView as renderMenu } from "./menu.js";
+import { MenuManager } from "./menu-manager.js";
 import { validSelection } from "./nutrition.js";
 import { orderList, orderView } from "./orders.js";
 import type { Dish, Family, Language, Menu, Order, User } from "./types.js";
@@ -20,7 +21,7 @@ let t = translator(language);
 let user: User | undefined;
 let families: Family[] = [];
 let family: Family | undefined;
-let screen: "menu" | "profile" | "dish" | "cart" | "orders" | "order" = "menu";
+let screen: "menu" | "profile" | "dish" | "cart" | "orders" | "order" | "manage" = "menu";
 let phase: "loading" | "outside" | "error" | "ready" = "loading";
 let notice: TranslationKey | undefined;
 let formBusy = false;
@@ -43,6 +44,8 @@ let ordersRequest = 0;
 let activeOrderId: number | undefined;
 let orderBack: "menu" | "orders" = "orders";
 let changingStatus = false;
+let menuIsStale = false;
+const menuManager = new MenuManager(api, () => { if (screen === "manage") render(); }, () => { menuIsStale = true; });
 
 function chooseLanguage(next: Language) {
   language = next;
@@ -65,7 +68,7 @@ function avatar() {
 }
 
 function header() {
-  if (screen === "dish" || screen === "cart" || screen === "order") return `<header class="topbar topbar--detail">
+  if (screen === "dish" || screen === "cart" || screen === "order" || screen === "manage") return `<header class="topbar topbar--detail">
     <button class="icon-button" data-action="back" aria-label="${t("back")}">${icon("back")}</button>
     <button class="wordmark" data-action="menu" aria-label="NOM">nom</button>
   </header>`;
@@ -130,8 +133,12 @@ function menuView() {
   if (menuLoading) return `<p class="empty-state" role="status">${t("loadingMenu")}</p>`;
   if (menuError || !menu) return `<div class="empty-state"><p>${t("networkError")}</p>
     <button class="secondary" data-action="retry-menu">${t("retry")}</button></div>`;
-  return renderMenu(menu, category, query, t);
+  const toolbar = canManageMenu() ? `<div class="manage-toolbar"><button class="secondary" data-action="manage">
+    ${icon("edit")}${t("manageMenu")}</button></div>` : "";
+  return toolbar + renderMenu(menu, category, query, t);
 }
+
+function canManageMenu() { return family?.role === "chef" || family?.role === "admin"; }
 
 function ordersView() {
   if (!family) return `<div class="empty-state"><p>${t("welcomeText")}</p>
@@ -160,17 +167,19 @@ function render() {
   root.innerHTML = `<div class="shell">${header()}
     <main class="content" id="main">
       ${notice ? `<p class="notice" role="status">${t(notice)}</p>` : ""}
-      ${screen === "profile" ? profileView() : screen === "cart" ? checkoutView(cart, menu, checkout, placingOrder, cartErrorIndex, t, language)
+      ${screen === "manage" ? menuManager.view(t)
+        : screen === "profile" ? profileView() : screen === "cart" ? checkoutView(cart, menu, checkout, placingOrder, cartErrorIndex, t, language)
         : screen === "orders" || screen === "order" ? ordersView()
         : screen === "dish" && activeDish && draft
         ? dishView(activeDish, draft, t, language) : menuView()}
-    </main>${screen === "dish" || screen === "cart" ? "" : bottomNav()}</div>`;
-  if (screen === "dish" || screen === "cart" || screen === "order") telegram?.BackButton?.show();
+    </main>${screen === "dish" || screen === "cart" || screen === "manage" ? "" : bottomNav()}</div>`;
+  if (screen === "dish" || screen === "cart" || screen === "order" || screen === "manage") telegram?.BackButton?.show();
   else telegram?.BackButton?.hide();
 }
 
 async function selectFamily(selected?: Family) {
   family = selected;
+  menuManager.reset();
   category = null;
   query = "";
   activeDish = undefined;
@@ -292,15 +301,18 @@ async function changeOrderStatus(status: "cooking" | "ready") {
 }
 
 function goBack() {
+  if (screen === "manage" && menuManager.back()) return;
   const returningToOrders = screen === "order" && orderBack === "orders";
   screen = returningToOrders ? "orders" : "menu";
   notice = undefined;
   render();
   if (returningToOrders) void loadOrders(true);
+  else if (menuIsStale) void loadMenu();
   window.scrollTo(0, 0);
 }
 
 async function loadMenu() {
+  menuIsStale = false;
   const request = ++menuRequest;
   const selected = family;
   menu = undefined;
@@ -402,6 +414,11 @@ root.addEventListener("change", (event) => {
 });
 
 root.addEventListener("click", async (event) => {
+  const manageButton = (event.target as Element).closest<HTMLButtonElement>("[data-manager]");
+  if (screen === "manage" && manageButton) {
+    await menuManager.click(manageButton);
+    return;
+  }
   const target = (event.target as Element).closest<HTMLElement>("[data-action],[data-language],[data-family],[data-category],[data-dish],[data-order]");
   if (!target) return;
   const nextLanguage = target.dataset.language;
@@ -447,6 +464,14 @@ root.addEventListener("click", async (event) => {
     case "retry": await boot(); break;
     case "retry-menu": void loadMenu(); break;
     case "back": goBack(); break;
+    case "manage":
+      if (family && canManageMenu()) {
+        screen = "manage";
+        notice = undefined;
+        menuManager.open(family.id);
+        window.scrollTo(0, 0);
+      }
+      break;
     case "orders":
       screen = "orders";
       notice = undefined;
@@ -503,6 +528,7 @@ root.addEventListener("click", async (event) => {
       screen = target.dataset.action;
       notice = undefined;
       render();
+      if (screen === "menu" && menuIsStale) void loadMenu();
       window.scrollTo(0, 0);
       break;
     case "copy-invite": {
@@ -523,6 +549,11 @@ root.addEventListener("click", async (event) => {
 root.addEventListener("submit", async (event) => {
   const form = event.target as HTMLFormElement;
   const formName = form.dataset.form;
+  if (formName === "menu-editor" && screen === "manage") {
+    event.preventDefault();
+    await menuManager.submit(form, t);
+    return;
+  }
   if (formName === "checkout") {
     event.preventDefault();
     await submitOrder();

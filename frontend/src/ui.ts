@@ -13,6 +13,7 @@ const icons = {
   calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/>',
   pot: '<path d="M4 11h16v6a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4zm-2 2h2m16 0h2M4 8h16m-11 0V6a3 3 0 0 1 6 0v2"/>',
   leaf: '<path d="M20 4c-9 0-14 3-14 9a5 5 0 0 0 5 5c6 0 9-5 9-14ZM4 20l10-9"/>',
+  edit: '<path d="M12 20h9M4 20l1-5L16 4l4 4L9 19zm10-14 4 4"/>',
 };
 
 export type Icon = keyof typeof icons;

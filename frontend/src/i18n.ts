@@ -37,6 +37,18 @@ const en = {
   takeOrder: "Start cooking", markReady: "Mark as ready", statusConflict: "The order has changed. Its latest status is shown below.",
   orderForbidden: "This action is unavailable for your role.", savingStatus: "Updating order…",
   scheduled: "Scheduled for", created: "Placed", refresh: "Refresh",
+  manageMenu: "Manage menu", categories: "Categories & dishes", modifierGroups: "Modifier groups",
+  addCategory: "Add category", editCategory: "Edit category", addDish: "Add dish", editDish: "Edit dish",
+  addGroup: "Add group", editGroup: "Edit modifier group", addPortion: "Add portion", editPortion: "Edit portion",
+  addOption: "Add option", editOption: "Edit option", name: "Name", sortOrder: "Sort order",
+  description: "Description", ingredients: "Ingredients (one per line)", photoUrl: "Photo URL",
+  category: "Category", weight: "Weight", portions: "Portions", options: "Options", multiplier: "Multiplier",
+  defaultPortion: "Default portion", multipleOptions: "Allow multiple selections", scaleOptions: "Scale with portion size",
+  requiredGroup: "Require a selection", nutritionDeltas: "Nutrition changes per option",
+  available: "Available", hidden: "Hidden", showDish: "Show in menu", hideDish: "Hide from menu",
+  save: "Save", saved: "Saved", saving: "Saving…", manageForbidden: "Only chefs and admins can edit this menu.",
+  invalidMenuFields: "Check the highlighted field and try again.", noCategories: "Add a category to start building your menu.",
+  noModifierGroups: "Create a group to offer add-ons or choices.",
 };
 
 const ru: Record<keyof typeof en, string> = {
@@ -75,6 +87,18 @@ const ru: Record<keyof typeof en, string> = {
   takeOrder: "Взять в работу", markReady: "Отметить готовым", statusConflict: "Статус заказа изменился. Ниже показано актуальное состояние.",
   orderForbidden: "У вашей роли нет доступа к этому действию.", savingStatus: "Обновляем заказ…",
   scheduled: "Ко времени", created: "Оформлен", refresh: "Обновить",
+  manageMenu: "Управление меню", categories: "Категории и блюда", modifierGroups: "Группы модификаторов",
+  addCategory: "Добавить категорию", editCategory: "Редактировать категорию", addDish: "Добавить блюдо", editDish: "Редактировать блюдо",
+  addGroup: "Добавить группу", editGroup: "Редактировать группу", addPortion: "Добавить порцию", editPortion: "Редактировать порцию",
+  addOption: "Добавить опцию", editOption: "Редактировать опцию", name: "Название", sortOrder: "Порядок",
+  description: "Описание", ingredients: "Ингредиенты (по одному на строку)", photoUrl: "Ссылка на фото",
+  category: "Категория", weight: "Вес", portions: "Порции", options: "Опции", multiplier: "Множитель",
+  defaultPortion: "Порция по умолчанию", multipleOptions: "Разрешить несколько опций", scaleOptions: "Масштабировать вместе с порцией",
+  requiredGroup: "Обязательный выбор", nutritionDeltas: "Изменение КБЖУ на опцию",
+  available: "Доступно", hidden: "Скрыто", showDish: "Показать в меню", hideDish: "Скрыть из меню",
+  save: "Сохранить", saved: "Сохранено", saving: "Сохраняем…", manageForbidden: "Право редактировать меню есть у повара и администратора.",
+  invalidMenuFields: "Проверьте выделенное поле и попробуйте ещё раз.", noCategories: "Добавьте первую категорию меню.",
+  noModifierGroups: "Создайте группу, чтобы предложить добавки или варианты.",
 };
 
 export function detectLanguage(preferred?: string): Language {

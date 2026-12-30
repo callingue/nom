@@ -71,6 +71,16 @@ export interface Menu {
   categories: Category[];
 }
 
+export interface ManagedDish extends Dish { is_available: boolean; }
+export interface ManagedCategory extends Omit<Category, "dishes"> {
+  sort_order: number;
+  dishes: ManagedDish[];
+}
+export interface ManagedMenu extends Omit<Menu, "categories"> {
+  categories: ManagedCategory[];
+  modifier_groups: ModifierGroup[];
+}
+
 export type OrderStatus = "pending" | "cooking" | "ready" | "cancelled";
 
 export interface OrderItemInput {

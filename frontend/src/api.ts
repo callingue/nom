@@ -1,7 +1,7 @@
-import type { Family, Menu, Order, OrderInput, User } from "./types.js";
+import type { Family, ManagedMenu, Menu, Order, OrderInput, User } from "./types.js";
 
 export class ApiError extends Error {
-  constructor(readonly status: number, readonly code?: string, readonly itemIndex?: number) {
+  constructor(readonly status: number, readonly code?: string, readonly itemIndex?: number, readonly field?: string) {
     super(code ?? `HTTP ${status}`);
   }
 }
@@ -25,7 +25,7 @@ export class Api {
       });
       if (!response.ok) {
         const body = await response.json().catch(() => undefined);
-        throw new ApiError(response.status, body?.error?.code, body?.error?.item_index);
+        throw new ApiError(response.status, body?.error?.code, body?.error?.item_index, body?.error?.field);
       }
       return await response.json() as T;
     } finally {
@@ -38,6 +38,11 @@ export class Api {
   createFamily(name: string) { return this.request<{ family: Family }>("/families", "POST", { name }); }
   joinFamily(code: string) { return this.request<{ family: Family }>("/families/join", "POST", { invite_code: code }); }
   menu(familyId: number) { return this.request<Menu>(`/families/${familyId}/menu`); }
+  managedMenu(familyId: number) { return this.request<ManagedMenu>(`/families/${familyId}/menu/manage`); }
+  writeMenu(familyId: number, collection: string, id: number | undefined, fields: object) {
+    const resource = id === undefined ? collection : `${collection}/${id}`;
+    return this.request<{ id: number }>(`/families/${familyId}/menu/manage/${resource}`, id === undefined ? "POST" : "PATCH", fields);
+  }
   placeOrder(familyId: number, order: OrderInput) {
     return this.request<{ order: Order }>(`/families/${familyId}/orders`, "POST", order);
   }
